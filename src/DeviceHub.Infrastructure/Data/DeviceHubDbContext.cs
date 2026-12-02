@@ -65,6 +65,19 @@ namespace DeviceHub.Infrastructure.Data
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(DeviceHubDbContext).Assembly);
+
+            // 设备编码唯一索引：只对未删除记录唯一。
+            // SQL Server 用迁移里的过滤索引（[IsDeleted] = 0）；
+            // SQLite 的部分索引由初始化器执行原生 SQL 创建（见 DatabaseInitializer）。
+            if (Database.IsSqlServer())
+            {
+                modelBuilder.Entity<Device>()
+                    .HasIndex(d => d.Code)
+                    .HasDatabaseName("IX_Devices_Code")
+                    .IsUnique()
+                    .HasFilter("[IsDeleted] = 0");
+            }
+
             base.OnModelCreating(modelBuilder);
         }
     }

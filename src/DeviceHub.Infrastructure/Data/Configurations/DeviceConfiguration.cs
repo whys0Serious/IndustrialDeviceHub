@@ -37,10 +37,7 @@ namespace DeviceHub.Infrastructure.Data.Configurations
             builder.Property(d => d.ModbusRegisterCount);
             builder.Property(d => d.EnableMonitoring);
 
-            builder.HasIndex(d => d.Code)
-                .IsUnique()
-                .HasFilter("[IsDeleted] = 0")//只对未删除的记录唯一
-                .HasDatabaseName("IX_Devices_Code");
+            // 设备编码唯一索引：过滤语法随数据库不同，统一放到 DeviceHubDbContext.OnModelCreating 处理
 
             builder.HasOne(d => d.Category)
                 .WithMany(c => c.Devices)

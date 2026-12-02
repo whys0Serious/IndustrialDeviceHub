@@ -4,14 +4,15 @@ using DeviceHub.Client.Views;
 using DeviceHub.Controls.Controls;
 using DeviceHub.Core.DTOs;
 using DeviceHub.Core.Interfaces;
+using DeviceHub.Infrastructure.Data;
 using DeviceHub.Infrastructure.Extensions;
-using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using System.Data.Common;
 using System.IO;
 using System.Windows;
-using static SkiaSharp.HarfBuzz.SKShaper;
 
 namespace DeviceHub.Client;
 
@@ -28,7 +29,8 @@ public partial class App : Application
         _host = Host.CreateDefaultBuilder()
             .ConfigureAppConfiguration(cfg =>
             {
-                cfg.SetBasePath(Directory.GetCurrentDirectory());
+                // 用 exe 所在目录，避免从快捷方式/开机自启启动时工作目录不同导致读不到配置
+                cfg.SetBasePath(AppContext.BaseDirectory);
                 cfg.AddJsonFile("appsettings.json", optional: false, reloadOnChange: true);
             })
             .ConfigureServices((ctx, services) =>
@@ -47,7 +49,15 @@ public partial class App : Application
 
             using (var scope = _host.Services.CreateScope())
             {
-                var authService = scope.ServiceProvider.GetRequiredService<IAuthService>();
+                var services = scope.ServiceProvider;
+
+                // 建库建表：SQLite 走 EnsureCreated，SQL Server 走迁移
+                var dbOptions = DatabaseConfigurator.ReadOptions(
+                    services.GetRequiredService<IConfiguration>());
+                var db = services.GetRequiredService<DeviceHubDbContext>();
+                await DatabaseInitializer.InitializeAsync(db, dbOptions, msg => System.Diagnostics.Debug.WriteLine(msg));
+
+                var authService = services.GetRequiredService<IAuthService>();
                 await authService.EnsureDefaultAdminAsync();
             }
 
@@ -66,18 +76,18 @@ public partial class App : Application
             //登录成功后再显示主窗口
             mainWindow.Show();
         }
-        catch (SqlException ex)
+        catch (DbException ex)
         {
-            //数据库异常
-           var result= MessageBox.Show(
-                "无法连接数据库，请检查：\n\n" +
-                "1. SQL Server 服务是否已启动\n" +
-                "   （services.msc → SQL Server (MSSQLSERVER) → 启动）\n" +
-                "2. 连接字符串是否正确\n\n" +
+            // 数据库异常（SQLite 文件不可用 / SQL Server 未启动）
+            MessageBox.Show(
+                "数据库初始化失败，请检查：\n\n" +
+                "1. 若使用 SQLite：程序目录下 data 文件夹是否可写、数据库文件是否被占用\n" +
+                "2. 若使用 SQL Server：服务是否已启动、连接字符串是否正确\n" +
+                "3. appsettings.json 中 Database:Provider 与实际环境是否一致\n\n" +
                 $"技术细节：{ex.Message}",
-                "数据库连接失败",
-                 MessageBoxButton.OK, //重试
-                 MessageBoxImage.Warning);
+                "数据库初始化失败",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
             Shutdown(-1);
         }
         catch (Exception ex)

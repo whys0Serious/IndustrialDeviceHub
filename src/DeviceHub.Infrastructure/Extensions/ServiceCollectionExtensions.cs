@@ -31,12 +31,15 @@ namespace DeviceHub.Infrastructure.Extensions
               this IServiceCollection services,
               IConfiguration configuration)
         {
-            // EFCore
-            var connStr = configuration.GetConnectionString("Default")
-                ?? throw new InvalidOperationException("缺少连接字符串Default");
+            // EFCore —— 提供程序由配置决定（Database:Provider）
+            var dbOptions = DatabaseConfigurator.ReadOptions(configuration);
+            var connStr = DatabaseConfigurator.BuildConnectionString(configuration, dbOptions);
+
+            services.Configure<DatabaseOptions>(
+                configuration.GetSection(DatabaseOptions.SectionName));
 
             services.AddDbContext<DeviceHubDbContext>(options =>
-                options.UseSqlServer(connStr),ServiceLifetime.Transient);
+                DatabaseConfigurator.Apply(options, dbOptions, connStr), ServiceLifetime.Transient);
 
             //Repository
             services.AddScoped<IDeviceRepository, DeviceRepository>();
