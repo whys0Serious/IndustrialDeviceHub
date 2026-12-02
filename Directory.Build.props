@@ -7,10 +7,10 @@
     <InformationalVersion>0.2.0</InformationalVersion>
 
     <!-- 产品信息 -->
-    <Product>IndustrialDeviceHub</Product>
-    <Company>YourName</Company>
-    <Copyright>Copyright © 2026</Copyright>
-    <Description>工业设备监控与运维管理平台</Description>
+    <Product>DeviceLedger</Product>
+    <Company>whys0Serious</Company>
+    <Copyright>Copyright © 2026 whys0Serious</Copyright>
+    <Description>设备参数与履历记录工具（WPF 上位机）</Description>
 
     <!-- 编译选项 -->
     <Nullable>enable</Nullable>

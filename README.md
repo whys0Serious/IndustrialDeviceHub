@@ -1,509 +1,165 @@
-# IndustrialDeviceHub
-
-> 工业设备监控与运维管理平台 —— 面向中小型工厂设备管理员的桌面端软件（个人作品集项目）
-
-[![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/)
-[![WPF](https://img.shields.io/badge/WPF-Windows-blue)](https://learn.microsoft.com/dotnet/desktop/wpf/)
-[![EF Core](https://img.shields.io/badge/EF%20Core-10.0-512BD4)](https://learn.microsoft.com/ef/core/)
-[![SQL Server](https://img.shields.io/badge/SQL%20Server-LocalDB-red)](https://www.microsoft.com/sql-server/)
-[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-
----
-
-## 📖 项目简介
-
-**IndustrialDeviceHub** 是一个面向中小型工厂设备管理员的监控与运维平台。目标是用一套桌面软件，替代传统的“纸质台账 + Excel + 电话”管理方式。
-
-**核心价值：**
-
-- 📋 **设备台账数字化** —— 设备信息、分类、状态集中管理
-- 📈 **实时状态可视化** —— Modbus 数据采集 + 实时曲线 + 报警
-- 🎫 **工单流转在线化** —— 故障工单创建、流转、历史查询
-- 🧠 **故障经验知识化** —— 基于 Semantic Kernel + RAG 的历史案例检索
-- 👤 **用户会话管理** —— 登录、切换用户、角色权限（基础 RBAC）
-
-> ⚠️ **边界声明**
->
-> 本项目**不是**真实产线部署的工业控制系统，**不涉及**真实 PLC、运动控制卡、振镜等硬件交互。
-> 硬件通信部分通过 **Modbus TCP 仿真器** 完成全链路验证，通信层做接口抽象，预留真实设备适配能力。
-
----
-
-## 🛠 技术栈
-
-| 层次 | 技术选型 | 说明 |
-|------|----------|------|
-| **客户端框架** | WPF (.NET 10) | 工业软件桌面端主流 |
-| **MVVM 框架** | CommunityToolkit.Mvvm | 轻量、现代、与 DI 集成好 |
-| **UI 组件库** | HandyControl | 国内 WPF 项目常用 |
-| **图表控件** | LiveChartsCore (v2) | 实时曲线场景成熟方案 |
-| **后端框架** | ASP.NET Core Web API (.NET 10) | 现代化 .NET 后端 |
-| **ORM** | Entity Framework Core 10 | Code First + 迁移 |
-| **数据库** | SQL Server | 工业软件常用 |
-| **通信库** | NModbus | Modbus TCP/RTU 开源实现 |
-| **AI 编排** | Semantic Kernel | C# 生态 AI 编排框架 |
-| **容器化** | Docker + Docker Compose | 后端一键启动 |
-| **测试** | xUnit + Moq + FluentAssertions | 单元测试 |
-
----
-
-## 🏗 项目架构
-
-### 分层结构
-
-\`\`\`
-┌─────────────────────────────────────────┐
-│  DeviceHub.Client (WPF 桌面客户端)        │
-│  DeviceHub.Api    (薄 Api，对外接口)      │  ← 表现层
-├─────────────────────────────────────────┤
-│  DeviceHub.Core   (领域模型、接口、DTO)   │  ← 领域层
-├─────────────────────────────────────────┤
-│  DeviceHub.Infrastructure                 │  ← 基础设施层
-│  (EF Core、Modbus、AI 服务实现)           │
-├─────────────────────────────────────────┤
-│  DeviceHub.Controls (WPF 自定义控件库)    │  ← UI 组件
-│  DeviceHub.Tests    (xUnit 单元测试)      │  ← 测试
-└─────────────────────────────────────────┘
-\`\`\`
-
-### 目录结构
-
-\`\`\`
-IndustrialDeviceHub/
-├── src/
-│   ├── DeviceHub.Client/             # WPF 客户端（WinExe）
-│   │   ├── Assets/                   # 资源文件
-│   │   ├── Attributes/               # 自动注册标记
-│   │   ├── Controls/                 # 自定义窗口 + 标题栏
-│   │   ├── Converters/               # 值转换器
-│   │   ├── Extensions/               # DI 扩展
-│   │   ├── Models/                   # 数据模型
-│   │   ├── Services/                 # 客户端服务（API 调用、AI 对话、会话）
-│   │   ├── Themes/                   # 主题资源
-│   │   ├── ViewModels/               # MVVM ViewModel
-│   │   └── Views/                    # XAML 视图
-│   ├── DeviceHub.Controls/           # 独立 WPF 控件库
-│   ├── DeviceHub.Core/               # 领域模型、接口、DTO
-│   │   ├── Common/                   # 分页基类
-│   │   ├── DTOs/                     # 数据传输对象
-│   │   ├── Entities/                 # 实体
-│   │   ├── Enums/                    # 枚举
-│   │   └── Interfaces/               # 服务接口
-│   ├── DeviceHub.Infrastructure/     # 数据访问、通信、AI 实现
-│   │   ├── Data/                     # DbContext + 配置
-│   │   ├── Extensions/               # DI 扩展
-│   │   ├── Repositories/             # 仓储实现
-│   │   └── Services/                 # 业务服务实现
-│   ├── DeviceHub.Api/                # ASP.NET Core Web API（薄 Api）
-│   ├── DeviceHub.Simulator/          # Modbus 仿真器
-│   └── DeviceHub.Tests/              # 单元测试
-├── docs/                             # 设计文档、部署文档
-├── docker/                           # Dockerfile、docker-compose.yml
-├── .gitignore
-├── Directory.Build.props             # 统一版本号
-├── IndustrialDeviceHub.slnx
-└── README.md
-\`\`\`
-
-### 数据流
-
-\`\`\`
-Modbus 仿真器 → Infrastructure（通信层） → Core（业务层）
-                                             ├──→ Client（WPF 直连，主路径）
-                                             └──→ Api（对外接口 + AI 编排）
-\`\`\`
-
----
-
-## 📦 功能模块
-
-### ✅ M1 基础框架（第 2 周）
-
-- 6 个项目结构（Client、Controls、Core、Infrastructure、Api、Tests）
-- 实体（Device、DeviceCategory、DeviceStatus）
-- EF Core DbContext + 配置类
-- 初始迁移
-- DI 扩展方法（`AddCoreServices()` / `AddInfrastructure()`）
-
-### ✅ M2 设备管理（第 3-5 周）
-
-**设备管理：**
-- 设备台账：新增、编辑、删除（软删除）
-- 列表：DataGrid + 分页 + 状态统计
-- 搜索：按名称 / 编号模糊匹配
-- 筛选：按状态、分类（选中即触发）
-
-**分类管理：**
-- 分类 CRUD（增删改查）
-- 有设备时禁止删除
-
-**架构与工程：**
-- Repository + Service 分层
-- 泛型导航（一个 Command 处理所有页面）
-- 自动 DI 注册（View / ViewModel 程序集扫描）
-- 通用 DialogService（泛型 `ShowDialog<TVM, TV>`）
-- `AppMessageBox`（项目风格确认框）
-- `BusinessException` + 全局异常处理
-- 软删除编号可复用（过滤唯一索引）
-
-**UI：**
-- 自定义窗口基类 `CustomWindow`（标题栏 + WindowChrome）
-- 主题资源（浅色 / 深色预留）
-- 全局状态栏（版本 + 时间，服务状态预留）
-
-### ✅ M3 实时监控（第 6-8 周）
-
-**通信层：**
-- `IDeviceCommunication` 接口抽象（预留真实 PLC 适配）
-- `ModbusDeviceCommunication` 实现（NModbus）
-- 断线自动重连
-
-**数据采集：**
-- `ModbusPollingService`（1Hz 后台轮询，`BackgroundService`）
-- `RealtimeDataCache`（`ConcurrentDictionary` 线程安全缓存）
-- `ModbusOptions` 配置化
-
-**实时监控 UI：**
-- 温度：HandyControl `WaveProgressBar` 水波纹球
-- 压力 / 转速：LiveChartsCore 实时曲线
-- 保留最近 60 秒数据点
-- 连接状态 + 最后更新时间
-
-**报警系统：**
-- `Alarm` 实体 + `AlarmType` / `AlarmStatus` 枚举
-- 阈值判断（温度、压力、转速）
-- **状态变化触发**（`AlarmTracker`，符合 ISA-18.2 规范）
-- 报警恢复（`ResolvedAt`）
-- 报警列表：按状态 / 类型筛选、分页、确认
-- 底部状态栏报警横幅（有报警时显示，无报警时隐藏）
-- 报警确认后通过 `WeakReferenceMessenger` 通知横幅立即刷新
-
-**多设备支持：**
-- `DeviceHub.Simulator` 仿真器（模拟 3 台设备）
-- `Device` 加 Modbus 配置（`ModbusSlaveId`、`EnableMonitoring`）
-- `ModbusPollingService` 遍历所有启用监控的设备
-- 实时监控页设备选择器
-
-### ✅ M4 工单管理（第 9-10 周）
-
-**工单业务：**
-- `WorkOrder` + `WorkOrderLog` 实体
-- 工单状态机：`Pending → Processing → Closed`，禁止跳步
-- 工单号自动生成（`WO-YYYYMMDD-NNN`）
-- 创建、编辑、状态流转（开始处理 / 关闭工单）
-- 关闭工单需填写处理结果
-- 处理记录时间线
-
-**工单 UI：**
-- 工单列表：搜索、按状态 / 优先级 / 设备筛选、分页
-- 工单编辑对话框（新增 / 编辑）
-- 工单详情页：HandyControl `StepBar` 步骤条 + 故障描述 + 处理记录
-- 详情页不限制状态（已关闭工单可查看历史）
-- 关闭工单对话框（填写处理结果）
-- 详情页关闭后自动刷新列表
-
-### ✅ M5 自定义控件库（第 11-12 周）
-
-**控件（DeviceHub.Controls）：**
-- `CustomWindow`（无系统标题栏的窗口基类）
-- `TitleBarControl`（自定义标题栏）
-- `AppMessageBox`（项目风格消息框）
-- `DeviceStatusIndicator`（设备状态指示灯，带阴影/渐变/高光）
-- `AlarmBanner`（报警提示条，底部状态栏）
-
-**主题系统：**
-- 深色 / 浅色两套主题
-- `ThemeManager` 动态切换
-- 所有颜色走 `DynamicResource`，切换即时生效
-- 主题切换按钮在标题栏右侧
-
-### ✅ M6 薄 Api + AI 知识库（第 13-14 周）
-
-**Api（DeviceHub.Api）：**
-
-| 控制器 | 端点 | 说明 |
-|--------|------|------|
-| `DevicesController` | `GET /api/devices` | 分页 + 关键字搜索 |
-| | `GET /api/devices/{id}` | 设备详情 |
-| | `GET /api/devices/statistics` | 状态统计聚合 |
-| `WorkOrdersController` | `GET /api/workorders` | 分页 + 状态/优先级/设备筛选 |
-| | `GET /api/workorders/{id}` | 工单详情 |
-| | `GET /api/workorders/{id}/logs` | 处理记录时间线 |
-| `AiController` | `POST /api/ai/chat` | 简单对话（不走向量检索） |
-| | `POST /api/ai/diagnose` | RAG 故障诊断（检索 + 生成） |
-| | `GET /api/ai/test` | LLM 连接测试 |
-
-**架构要点：**
-- **薄 Api 原则**：加接口前先问「WPF 需要吗」，需要则 WPF 直连 Core，Api 不重复实现
-- DTO 与领域枚举**显式映射**，避免契约泄漏
-- `CancellationToken` **全程透传**，支持客户端断开时优雅取消
-- `AddCoreServices()` / `AddInfrastructure()` 在 WPF 与 Api **共用**，DI 配置一致
-- `/health` 端点覆盖 DB  / Modbus 依赖状态
-- AI 对话日志**写回 SQL Server**
-- LLM 调用带**超时控制**与**兜底回复**
-
-**AI 编排（Semantic Kernel + 关键词检索）：**
-- 用户输入故障描述 → 2-gram 关键词提取 → 仓储关键词匹配历史工单 → 相似度排序取 Top-K → 作为 context 喂给 LLM 生成建议
-- 相似度算法：关键词在工单文本（标题 + 描述 + 处理结果）中的命中率
-- 检索不到时，prompt 中明示「无匹配案例」，让 LLM 基于工业常识给出兜底建议
-- LLM 调用带超时控制（`CancellationTokenSource.CancelAfter`），超时/异常均有兜底回复
-- LLM 密钥**仅服务端持有**，客户端不落地
-
-**客户端 AI 助手（AiChatView）：**
-- 输入故障描述 → 请求 `/api/ai/diagnose`
-- 结果分两块展示：AI 建议 + 相似历史案例（带相似度百分比）
-- `IsLoading` / `HasResult` / `HasSimilarCases` 三态控制
-- 业务异常与系统异常分离处理
-
-### ✅ 登录与会话管理（M6 后补）
-
-**登录功能：**
-- `LoginView` / `LoginViewModel`：用户名密码表单 + 错误提示 + 加载状态
-- `CustomWindow` 实现 `IDialogAware` 订阅，支持 ViewModel 主动关窗
-- `AuthService`：登录校验 + `EnsureDefaultAdminAsync` 首次启动建默认管理员
-- `ISessionService`：当前用户、角色、是否管理员
-
-**应用生命周期：**
-- `App.OnStartup`：启动 Host → 初始化默认管理员 → 应用主题 → 弹登录窗 → 登录成功显示主窗口
-- `App.OnExit`：同步等待 `Host.StopAsync()`，优雅停止 Modbus 轮询等后台服务
-- 关闭主窗口 → 应用退出（默认 `ShutdownMode=OnLastWindowClose`）
-- 退出登录 → **主窗口不关**，弹登录窗切换用户；取消则回到主界面
-
-**权限（基础 RBAC）：**
-- `UserRole` 枚举：`Admin` / `Operator`
-- `MainWindowViewModel.IsAdmin` 控制管理员专属菜单可见性
-
----
-
-## 📊 项目状态
-
-| 里程碑 | 时间 | 状态 |
-|--------|------|------|
-| **M1 基础框架** | 第 2 周 | ✅ 完成 |
-| **M2 设备管理** | 第 5 周 | ✅ 完成 |
-| **M3 实时监控** | 第 8 周 | ✅ 完成 |
-| **M4 工单管理** | 第 10 周 | ✅ 完成 |
-| **M5 控件库** | 第 12 周 | ✅ 完成 |
-| **M6 薄 Api + AI** | 第 14 周 | ✅ 完成 |
-| **登录与会话管理** | 额外 | ✅ 完成 |
-| **M7 部署交付** | 第 16 周 | 🚧 进行中 |
-
----
-
-## 🖼 界面截图
-
-> 📸 截图将在 M7 完成后补充。
-
-**已完成的界面：**
-
-- **登录窗**：用户名密码表单 + 错误提示
-- **主窗口**：自定义标题栏 + 左侧菜单 + 全局状态栏 + 报警横幅
-- **设备列表页**：搜索 + 筛选 + 分页 + 状态统计 + DataGrid
-- **实时监控页**：水波纹温度球 + 压力/转速曲线 + 报警列表
-- **工单列表页**：多条件筛选 + 步骤条详情
-- **AI 助手页**：故障描述输入 + AI 建议 + 相似案例卡片
-
----
-
-## 🎯 技术决策
-
-### 为什么用 WPF 而不是 WinForm / MAUI？
-
-- WPF 是工业软件桌面端主流，与过往经验一致
-- XAML + MVVM 支持复杂 UI 和主题化
-- WinForm 数据绑定弱，MAUI 在桌面端不成熟
-
-### 为什么 WPF 直连 Core 而不是走 Api？
-
-- 这是**单机工业软件**，C/S 分离无必要
-- 直连省去 HTTP、DTO、序列化、错误处理的大量联调时间
-- **但保留 Api 层**：对外集成（MES/SCADA）和 AI 服务端编排（LLM 密钥不能放客户端）
-
-### 为什么“薄 Api”？
-
-- **只做 4 类接口**：AI 对话、设备只读、工单只读、健康检查
-- 加接口前先问“WPF 需要吗？”——不需要才放 Api
-- 核心是**克制**，避免时间黑洞
-
-### 为什么 `AiController` 拆 `chat` 和 `diagnose` 两个端点？
-
-- 语义不同：`chat` 是通用问答，`diagnose` 是 RAG 检索增强
-- 调用场景不同：前者不需要知识库，后者必须走向量检索
-- 分开后 AI 编排层职责清晰，也便于后续分别优化
-
-### 为什么用 Repository + Service 双层？
-
-- Repository 只碰实体、只做数据访问
-- Service 做业务逻辑、DTO 映射、日志
-- 便于单元测试（Mock Repository）
-- 符合整洁架构
-
-### 为什么 ViewModel 自动注册，Service 显式注册？
-
-- ViewModel 数量多、生命周期统一（Transient）、命名规则清晰 → 自动扫描
-- Service 生命周期不同（Scoped/Singleton 混用）、接口实现分离 → 显式注册更清晰
-- **折中：约定清晰的部分自动化，需要精细控制的部分显式化**
-
-### 为什么用软删除？
-
-- 工业软件不做物理删除，可追溯、可恢复
-- `IsDeleted` 字段 + EF Core 全局查询过滤器，UI 透明
-
-### 为什么用 `IDesignTimeDbContextFactory`？
-
-- 迁移不依赖启动项目的 DI 配置
-- CI/CD 友好，服务器上无 UI 也能跑迁移
-- 面试展示“设计时 / 运行时分离”的意识
-
-### 为什么 AI 密钥不放客户端？
-
-- 客户端一旦发布，反编译即可拿到密钥
-- 所有 LLM 调用经 Api 服务端编排，客户端只展示结果
-- 这是 AI 工程化的基本安全边界
-
-### 为什么第一版用关键词检索而不是向量检索（RAG）？
-
-- **MVP 优先**：向量检索需要额外引入 Embedding 模型、向量库（Qdrant）、数据同步流程，工作量不亚于整个 AI 模块本身
-- **关键词检索已经够用**：历史工单数量不大（几百到几千），2-gram 关键词匹配能命中大部分故障描述
-- **仍然是「检索 + 生成」模式**：LLM 拿到的不是凭空生成，而是基于真实历史工单的上下文
-- **后续可演进**：检索层已经抽象为 `IWorkOrderRepository.SearchByKeywordsAsync`，将来换成向量检索只需替换实现，上层 `AiKnowledgeService` 不用改
-
----
-
-## 🚀 快速开始
-
-> 📝 完整部署文档将在 M7 完成后提供。以下是开发环境搭建步骤。
-
-### 环境要求
-
-- **Windows 10/11**
-- **Visual Studio 2022**（或 Rider）
-- **.NET 10 SDK**
-- **SQL Server Express**（或完整版）
-- **Docker Desktop**
-
-### 数据库准备
-
-1. 安装 SQL Server Express，实例名 `SQLEXPRESS`
-2. 用 SSMS 连接 `localhost\SQLEXPRESS`
-3. 在 `DeviceHub.Api/appsettings.Development.json` 配连接字符串：
-
-\`\`\`json
-{
-  "ConnectionStrings": {
-    "Default": "Server=localhost\\SQLEXPRESS;Database=DeviceHub;Trusted_Connection=True;TrustServerCertificate=True;"
-  }
+# DeviceLedger · 器籍
+
+WPF 写的工业上位机，管设备台账、配方、整机作业、加工履历、实时监控、报警、工单、用户和 AI 辅助诊断。
+
+核心思路很简单：每次作业用的什么参数、跑出什么数据、判合格还是不合格、报过哪些警，都落库留档，之后按设备能查回来。
+
+![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)
+![WPF](https://img.shields.io/badge/WPF-Windows-0078D6)
+![Modbus](https://img.shields.io/badge/Modbus-TCP-2E7D32)
+![DB](https://img.shields.io/badge/DB-SQLite%20%7C%20SQL%20Server-CC2927)
+![License](https://img.shields.io/badge/License-MIT-lightgrey)
+
+## 功能
+
+- **设备台账**：分类管理，设备编号唯一（软删除后同编号可重建），每台设备存 Modbus 从站号、起始地址、寄存器数量
+- **配方管理**：温度、压力、转速三个工艺参数，增删改查与关键字分页
+- **加工执行**：选配方 → 写寄存器下发 → 1Hz 回读 → 达标判定 → 合格/不合格归档
+- **加工履历**：按设备查历史作业，含过程数据极值均值、判定结论、异常原因
+- **实时监控**：温度、压力、转速三条曲线，保留最近 60 个点
+- **报警**：阈值判断 + 死区 + 抑制窗口，支持确认与自动恢复
+- **工单**：报警或人工创建，状态机限制流转，附带处理日志
+- **用户**：BCrypt 密码校验，管理员 / 操作员两种角色
+- **AI 助手**：检索历史相似工单，大模型给处理建议
+
+## 截图
+
+> 待补，按文件名放进 `docs/images/`。
+
+| | |
+|---|---|
+| ![登录](docs/images/login.png) 登录 | ![设备台账](docs/images/device.png) 设备台账 |
+| ![实时监控](docs/images/realtime.png) 实时监控 | ![加工执行](docs/images/job.png) 加工执行 |
+
+## 技术栈
+
+| 分类 | 选型 |
+|---|---|
+| 语言框架 | C# / .NET 10（客户端 net10.0-windows）/ WPF |
+| MVVM | CommunityToolkit.Mvvm 8.4.2 |
+| 数据访问 | EF Core 10.0.12，SQLite / SQL Server 双提供程序 |
+| 工业通信 | NModbus 3.0.83（Modbus TCP 主站） |
+| 界面 | HandyControl 3.5.1、LiveCharts2 2.0.5、自写控件库 |
+| 服务端 | ASP.NET Core、Swagger、Serilog |
+| AI | Semantic Kernel 1.80.1 + OpenAI 兼容接口 |
+| 测试 | NUnit |
+
+## 快速开始
+
+需要 Windows 10/11 和 .NET 10 SDK，不需要另装数据库。
+
+```bash
+git clone https://github.com/whys0Serious/IndustrialDeviceHub.git
+cd IndustrialDeviceHub
+dotnet build
+```
+
+开两个终端，先起虚拟设备，再起客户端：
+
+```bash
+dotnet run --project src/DeviceHub.Simulator   # 3 个 Modbus 从站，监听 502
+dotnet run --project src/DeviceHub.Client
+```
+
+首次启动会在客户端输出目录生成 `data/device.db`，建表并写入默认管理员。
+
+默认账号 `admin` / `admin123`，登录后自己去用户管理里改。
+
+跑一遍完整流程：配方管理里建一个配方 → 加工中心选中它 → 启动 → 仿真器按写入的目标值上下波动 → 20 秒内自动判定并写入加工履历。
+
+## 配置
+
+`src/DeviceHub.Client/appsettings.json`：
+
+| 段 | 说明 |
+|---|---|
+| `Database` | 用哪个数据库，SQLite 文件放哪 |
+| `Modbus` | 主站地址端口、轮询周期，默认 127.0.0.1:502、1000ms |
+| `Alarm` | 温度上限、压力上限、转速下限、抑制秒数 |
+| `Ai` | 仅服务端用到，Key 留空则 AI 功能不可用 |
+
+```jsonc
+"Database": { "Provider": "Sqlite", "SqlitePath": "data/device.db" },
+"Modbus":   { "Host": "127.0.0.1", "Port": 502, "PollingIntervalMs": 1000 },
+"Alarm":    { "TemperatureMax": 80, "PressureMax": 1200, "SpeedMin": 1000, "SuppressIntervalSeconds": 30 }
+```
+
+每台设备是否参与采集由台账里的“启用监控”决定，采失败只影响这台设备并记警告，不影响其他设备。
+
+## 数据库切换
+
+客户端默认 SQLite，改 `Database` 段就能换 SQL Server：
+
+```jsonc
+"Database": { "Provider": "SqlServer" },
+"ConnectionStrings": {
+  "Default": "Server=localhost\\SQLEXPRESS;Database=DeviceHub;Trusted_Connection=True;TrustServerCertificate=True;"
 }
-\`\`\`
+```
 
-4. 在 Package Manager Console 执行迁移：
+- SQLite 路径按程序所在目录解析，相对路径也能用
+- 两边不共用数据，切过去是一套新库，要重新建台账
+- SQLite 用 `EnsureCreated` 建表，SQL Server 走原有迁移
 
-\`\`\`powershell
-Update-Database -Project DeviceHub.Infrastructure -StartupProject DeviceHub.Api
-\`\`\`
+## 打包
 
-### 启动 Modbus 仿真器
+```bash
+dotnet publish src/DeviceHub.Client -c Release -r win-x64 ^
+  --self-contained true ^
+  -p:PublishSingleFile=true ^
+  -p:IncludeNativeLibrariesForSelfExtract=true ^
+  -p:EnableCompressionInSingleFile=true
+```
 
-\`\`\`powershell
-cd src
-dotnet run --project DeviceHub.Simulator
-\`\`\`
+产出单文件 exe，拷到没装 .NET 的工控机就能跑，配合默认 SQLite 不用装数据库。
 
-### 启动后端 Api
+## 项目结构
 
-\`\`\`powershell
-cd src
-dotnet run --project DeviceHub.Api
-\`\`\`
+```
+IndustrialDeviceHub/
+├── docs/                      # 设计说明、截图
+└── src/
+    ├── DeviceHub.Client/         # WPF 客户端，18 个业务界面
+    ├── DeviceHub.Controls/       # 无边框窗口、状态灯、报警横幅等自写控件
+    ├── DeviceHub.Core/           # 实体、DTO、接口契约、工单状态机
+    ├── DeviceHub.Infrastructure/ # EF Core、Modbus 主站与轮询、缓存、业务服务
+    ├── DeviceHub.Api/            # 只读查询接口 + AI 代理，带 Swagger
+    ├── DeviceHub.Simulator/      # 虚拟设备，无硬件也能跑全流程
+    └── DeviceHub.Tests/          # NUnit 用例
+```
 
-Swagger 地址：`https://localhost:{port}/swagger`
+依赖方向单向：`Controls`、`Client`、`Api` 依赖 `Core` 与 `Infrastructure`，`Infrastructure` 只依赖 `Core`。
 
-### 运行客户端
+## 实现要点
 
-\`\`\`powershell
-cd src
-dotnet run --project DeviceHub.Client
-\`\`\`
+- 数据库装配收敛在 `DatabaseConfigurator` 一处，业务和仓储层不碰提供程序。设备编号的唯一约束两种方言分开处理：SQL Server 在 `OnModelCreating` 里用过滤索引，SQLite 由初始化器执行 `CREATE UNIQUE INDEX ... WHERE "IsDeleted" = 0`，避免软删除后重建同编号设备失败。
+- 报警靠 `AlarmTracker` 记录每台设备每种报警的上一条状态，只在触发和恢复两个时刻写库，持续超标不重复落表；恢复要越过死区（温度 2℃、压力 20kPa、转速 50RPM），同设备同类型 30 秒内不重复写。
+- 采集在 `BackgroundService` 里按周期轮询，只往 `ConcurrentDictionary` 缓存里写；界面用 `DispatcherTimer` 每秒拉一次，不碰后台线程。每个周期新建一个 DI Scope 取 DbContext，避免长生命周期上下文冲突；连不上设备就记条 Debug 日志等下一个周期，仿真器没起客户端也能正常进主界面。
+- 作业记录存的是配方快照（目标值直接写进 `JobRecord`），配方以后改了，历史记录不受影响。
+- ViewModel 和 View 靠 `[ViewModel]` 特性和类名约定反射注册，不手写一张越来越长的注册表。
+- 异常分 UI 线程、进程级、未观察的 Task 三条通道兜底：业务异常弹中文提示，其他异常写 `Logs/error-日期.log`，界面只提示重试。
+- AI 部分自己写检索：故障描述切 2-gram 关键词，按在历史工单里的命中率打分取前三条，再交给大模型组织建议；没有向量库，Semantic Kernel 只用它的 ChatCompletion。
 
-默认管理员：`admin / admin123`（首次启动自动创建）
+## 测试
 
-### 运行测试
+```bash
+dotnet test src/DeviceHub.Tests
+```
 
-\`\`\`powershell
-dotnet test
-\`\`\`
+主要是工单状态机的合法与非法迁移、仓储和服务层用例，以及一次 Modbus 连接读写。
 
----
+## 已知限制
 
-## 📝 开发日志
+- 通信只有 Modbus TCP，RTU 没做，`IDeviceCommunication` 已经抽好接口
+- 作业流程里的从站号和寄存器地址还是固定在代码里的（1 号站，写 10/11/12，读 0/1/2），台账里的字段还没接进流程
+- 作业一次跑一台设备，没有并发调度
+- SQLite 用 `EnsureCreated`，改表结构要删库重建
+- 服务端接口没有鉴权，只有只读查询和 AI 代理
+- 没做报表导出和班次统计
+- 没做容器化，客户端要接串口和现场网口，装容器里没意义
 
-### M6 完成 + 登录功能（第 14 周 + 额外）
+## License
 
-- ✅ 薄 Api：设备 / 工单只读接口 + 统计
-- ✅ AI 对话与 RAG 诊断（Semantic Kernel + 关键词检索）
-- ✅ 健康检查 `/health` 覆盖 DB  / Modbus
-- ✅ AI 对话日志写回 SQL Server
-- ✅ 登录、退出登录、切换用户
-- ✅ `CustomWindow` 实现 `IDialogAware` 订阅
-- ✅ 应用生命周期（启动流程 + Host 优雅停止）
+MIT
 
-### M5 完成（第 12 周）
-
-- ✅ 自定义控件库（CustomWindow、TitleBarControl、AlarmBanner、DeviceStatusIndicator）
-- ✅ 深浅色主题系统
-- ✅ `AppMessageBox` 项目风格消息框
-
-### M4 完成（第 10 周）
-
-- ✅ 工单状态机（Pending → Processing → Closed）
-- ✅ 工单号自动生成
-- ✅ 处理记录时间线
-- ✅ HandyControl StepBar 详情页
-
-### M3 完成（第 8 周）
-
-- ✅ Modbus 通信层抽象
-- ✅ 1Hz 后台轮询 + 线程安全缓存
-- ✅ 实时曲线 + 报警系统
-- ✅ 多设备支持 + 仿真器
-
-### M2 完成（第 5 周）
-
-- ✅ 设备 CRUD（Repository + Service 分层）
-- ✅ 分页、搜索、筛选、状态统计
-- ✅ 自定义窗口 + 标题栏
-- ✅ 通用 DialogService
-- ✅ 单元测试（xUnit + Moq）
-
-### M1 完成（第 2 周）
-
-- ✅ 6 个项目结构
-- ✅ 实体（Device、DeviceCategory、DeviceStatus）
-- ✅ DeviceHubDbContext + 配置类
-- ✅ 初始迁移
-- ✅ DI 扩展方法
-
----
-
-## 📄 许可证
-
-本项目采用 MIT License。
-
-## 👤 作者
-
-**杨滨菁**
-
-- GitHub: [@whys0Serious](https://github.com/whys0Serious)
-- Email: yzz7718625@163.com
-
-## 🙏 致谢
-
-- [HandyControl](https://github.com/HandyOrg/HandyControl) —— WPF UI 组件库
-- [CommunityToolkit.Mvvm](https://github.com/CommunityToolkit/dotnet) —— MVVM 框架
-- [LiveChartsCore](https://github.com/beto-rodriguez/LiveCharts2) —— 图表控件
-- [Semantic Kernel](https://github.com/microsoft/semantic-kernel) —— AI 编排框架
-- [NModbus](https://github.com/NModbus/NModbus) —— Modbus 通信库
-
-## ⭐ Star History
-
-如果这个项目对你有帮助，欢迎给一个 ⭐ Star
+> （注：部分内容由豆包 AI 生成）
