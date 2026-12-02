@@ -6,7 +6,13 @@
     <AssemblyTitle>工业设备工艺校准平台</AssemblyTitle>
     <!--logo-->
     <ApplicationIcon>Assets\Icons\app.ico</ApplicationIcon>
-
+    <!-- 发布配置 -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>true</SelfContained>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
