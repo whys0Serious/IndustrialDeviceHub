@@ -26,6 +26,11 @@ namespace DeviceHub.Client.ViewModels
         private readonly DispatcherTimer _timer;
 
         /// <summary>
+        /// 上一次画到曲线上的采集时间，避免同一批数据重复加点
+        /// </summary>
+        private DateTime _lastPointTime = DateTime.MinValue;
+
+        /// <summary>
         /// 保留的数据点数量（60 秒 × 1Hz）
         /// </summary>
         private const int MaxPoints = 60;
@@ -37,6 +42,11 @@ namespace DeviceHub.Client.ViewModels
 
 
         [ObservableProperty] private string? _errorMessage;
+
+        /// <summary>
+        /// 界面提示：未启用监控、未连接、等待数据等
+        /// </summary>
+        [ObservableProperty] private string _monitorHint = string.Empty;
 
         public ObservableCollection<DeviceDto> DeviceOptions { get; } = new();
 
@@ -210,6 +220,7 @@ namespace DeviceHub.Client.ViewModels
         partial void OnSelectedDeviceChanged(DeviceDto? value)
         {
             ClearCharts();
+            MonitorHint = string.Empty;
         }
 
 
@@ -227,12 +238,15 @@ namespace DeviceHub.Client.ViewModels
             DeviceOptions.Clear();
             foreach (var d in result.Items)
             {
-                // 只加启用监控的设备
-                if (d.EnableMonitoring)
-                    DeviceOptions.Add(d);
+                DeviceOptions.Add(d);
             }
 
-            SelectedDevice = DeviceOptions.FirstOrDefault();
+            // 优先选中已启用监控的设备
+            SelectedDevice = DeviceOptions.FirstOrDefault(d => d.EnableMonitoring)
+                ?? DeviceOptions.FirstOrDefault();
+
+            if (DeviceOptions.Count == 0)
+                MonitorHint = "还没有设备，先到设备管理里新增一台";
         }
         catch(Exception ex)
         {
@@ -242,6 +256,7 @@ namespace DeviceHub.Client.ViewModels
 
         private void ClearCharts()
         {
+            _lastPointTime = DateTime.MinValue;
             PressureValues.Clear();
             SpeedValues.Clear();
             Temperature = 0;
@@ -259,13 +274,42 @@ namespace DeviceHub.Client.ViewModels
             if (SelectedDevice == null)
             {
                 IsConnected = false;
+                MonitorHint = "没有可显示的设备，先到设备管理里新增一台";
                 return;
             }
-           
-            var data = _realtimeService.GetLatest(SelectedDevice.Id);
+
             IsConnected = _realtimeService.IsConnected;
 
-            if (data == null) return;
+            // 没勾“启用监控”的设备不会被轮询，界面上得说清楚，不然就是一片 0
+            if (!SelectedDevice.EnableMonitoring)
+            {
+                MonitorHint = "该设备未启用监控：编辑它，勾选「启用监控」并填写从站号";
+                return;
+            }
+
+            if (SelectedDevice.ModbusSlaveId == null)
+            {
+                MonitorHint = "该设备没填从站号，采集服务会跳过它";
+                return;
+            }
+
+            if (!IsConnected)
+            {
+                MonitorHint = "未连接到采集服务：确认仿真器或真实设备已启动，127.0.0.1:502 可通";
+                return;
+            }
+
+            var data = _realtimeService.GetLatest(SelectedDevice.Id);
+            if (data == null)
+            {
+                MonitorHint = "已连接，等待首次采集…";
+                return;
+            }
+
+            // 采集没更新时不重复加点
+            if (data.Timestamp == _lastPointTime) return;
+            _lastPointTime = data.Timestamp;
+            MonitorHint = string.Empty;
 
             Temperature = data.Temperature;
             CurrentPressure = data.Pressure;

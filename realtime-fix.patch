@@ -1,0 +1,314 @@
+diff --git a/src/DeviceHub.Client/ViewModels/DeviceEditViewModel.cs b/src/DeviceHub.Client/ViewModels/DeviceEditViewModel.cs
+index a708c30..36208cc 100644
+--- a/src/DeviceHub.Client/ViewModels/DeviceEditViewModel.cs
++++ b/src/DeviceHub.Client/ViewModels/DeviceEditViewModel.cs
+@@ -60,6 +60,30 @@ namespace DeviceHub.Client.ViewModels
+         [ObservableProperty]
+         private string? _remark;
+ 
++        /// <summary>
++        /// 是否参与轮询采集
++        /// </summary>
++        [ObservableProperty]
++        private bool _enableMonitoring;
++
++        /// <summary>
++        /// Modbus 从站号（1-247）
++        /// </summary>
++        [ObservableProperty]
++        private string _slaveIdText = string.Empty;
++
++        /// <summary>
++        /// 起始寄存器地址
++        /// </summary>
++        [ObservableProperty]
++        private string _startAddressText = "0";
++
++        /// <summary>
++        /// 读取的寄存器数量
++        /// </summary>
++        [ObservableProperty]
++        private string _registerCountText = "10";
++
+         public IReadOnlyList<DeviceStatusModel> StatusOptions { get; }
+ 
+         public ObservableCollection<DeviceCategoryDto> CategoryOptions { get; } = new();
+@@ -100,6 +124,7 @@ namespace DeviceHub.Client.ViewModels
+         private async Task SaveAsync()
+         {
+             if (!Validate()) return;
++            if (!TryReadMonitoring(out var slaveId, out var startAddress, out var registerCount)) return;
+ 
+             IsSaving = true;
+             ErrorMessage = null;
+@@ -114,7 +139,11 @@ namespace DeviceHub.Client.ViewModels
+                         Code = Code.Trim(),
+                         Status = SelectedStatus!.Value,
+                         CategoryId = SelectedCategory!.Id,
+-                        Remark = Remark?.Trim()
++                        Remark = Remark?.Trim(),
++                        EnableMonitoring = EnableMonitoring,
++                        ModbusSlaveId = slaveId,
++                        ModbusStartAddress = startAddress,
++                        ModbusRegisterCount = registerCount
+                     };
+                     await _deviceService.UpdateAsync(_editingId.Value, request);
+                 }
+@@ -126,7 +155,11 @@ namespace DeviceHub.Client.ViewModels
+                         Code = Code.Trim(),
+                         Status = SelectedStatus!.Value,
+                         CategoryId = SelectedCategory!.Id,
+-                        Remark = Remark?.Trim()
++                        Remark = Remark?.Trim(),
++                        EnableMonitoring = EnableMonitoring,
++                        ModbusSlaveId = slaveId,
++                        ModbusStartAddress = startAddress,
++                        ModbusRegisterCount = registerCount
+                     };
+                     await _deviceService.CreateAsync(request);
+                 }
+@@ -183,6 +216,10 @@ namespace DeviceHub.Client.ViewModels
+                 SelectedStatus = StatusOptions.FirstOrDefault(o => o.Value == device.Status);
+                 SelectedCategory = CategoryOptions.FirstOrDefault(c => c.Id == device.CategoryId);
+                 Remark = device.Remark;
++                EnableMonitoring = device.EnableMonitoring;
++                SlaveIdText = device.ModbusSlaveId?.ToString() ?? string.Empty;
++                StartAddressText = (device.ModbusStartAddress ?? 0).ToString();
++                RegisterCountText = (device.ModbusRegisterCount ?? 10).ToString();
+             }
+             catch (Exception ex)
+             {
+@@ -202,5 +239,40 @@ namespace DeviceHub.Client.ViewModels
+             if (Remark?.Length > 200){ ErrorMessage = $"备注不能超过 200 字符（当前 {Remark.Length} 字符）"; return false; }
+             return true;
+         }
++
++        /// <summary>
++        /// 解析 Modbus 参数：启用监控时从站号与寄存器数量必填
++        /// </summary>
++        private bool TryReadMonitoring(out byte? slaveId, out ushort? startAddress, out ushort? registerCount)
++        {
++            slaveId = null;
++            startAddress = null;
++            registerCount = null;
++
++            if (!EnableMonitoring) return true;
++
++            if (!byte.TryParse((SlaveIdText ?? string.Empty).Trim(), out var slave) || slave == 0 || slave > 247)
++            {
++                ErrorMessage = "启用监控时，从站号必须是 1-247 之间的整数";
++                return false;
++            }
++
++            if (!ushort.TryParse((StartAddressText ?? string.Empty).Trim(), out var start))
++            {
++                ErrorMessage = "起始寄存器地址必须是 0-65535 之间的整数";
++                return false;
++            }
++
++            if (!ushort.TryParse((RegisterCountText ?? string.Empty).Trim(), out var count) || count < 3 || count > 125)
++            {
++                ErrorMessage = "寄存器数量必须在 3-125 之间（至少 3 个：温度、压力、转速）";
++                return false;
++            }
++
++            slaveId = slave;
++            startAddress = start;
++            registerCount = count;
++            return true;
++        }
+     }
+ }
+diff --git a/src/DeviceHub.Client/ViewModels/RealtimeMonitorViewModel.cs b/src/DeviceHub.Client/ViewModels/RealtimeMonitorViewModel.cs
+index a52c1a5..e60a9af 100644
+--- a/src/DeviceHub.Client/ViewModels/RealtimeMonitorViewModel.cs
++++ b/src/DeviceHub.Client/ViewModels/RealtimeMonitorViewModel.cs
+@@ -25,6 +25,11 @@ namespace DeviceHub.Client.ViewModels
+         private readonly IDeviceService _deviceService;
+         private readonly DispatcherTimer _timer;
+ 
++        /// <summary>
++        /// 上一次画到曲线上的采集时间，避免同一批数据重复加点
++        /// </summary>
++        private DateTime _lastPointTime = DateTime.MinValue;
++
+         /// <summary>
+         /// 保留的数据点数量（60 秒 × 1Hz）
+         /// </summary>
+@@ -38,6 +43,11 @@ namespace DeviceHub.Client.ViewModels
+ 
+         [ObservableProperty] private string? _errorMessage;
+ 
++        /// <summary>
++        /// 界面提示：未启用监控、未连接、等待数据等
++        /// </summary>
++        [ObservableProperty] private string _monitorHint = string.Empty;
++
+         public ObservableCollection<DeviceDto> DeviceOptions { get; } = new();
+ 
+         //初始化加载启用监控的设备
+@@ -210,6 +220,7 @@ namespace DeviceHub.Client.ViewModels
+         partial void OnSelectedDeviceChanged(DeviceDto? value)
+         {
+             ClearCharts();
++            MonitorHint = string.Empty;
+         }
+ 
+ 
+@@ -227,12 +238,15 @@ namespace DeviceHub.Client.ViewModels
+             DeviceOptions.Clear();
+             foreach (var d in result.Items)
+             {
+-                // 只加启用监控的设备
+-                if (d.EnableMonitoring)
+-                    DeviceOptions.Add(d);
++                DeviceOptions.Add(d);
+             }
+ 
+-            SelectedDevice = DeviceOptions.FirstOrDefault();
++            // 优先选中已启用监控的设备
++            SelectedDevice = DeviceOptions.FirstOrDefault(d => d.EnableMonitoring)
++                ?? DeviceOptions.FirstOrDefault();
++
++            if (DeviceOptions.Count == 0)
++                MonitorHint = "还没有设备，先到设备管理里新增一台";
+         }
+         catch(Exception ex)
+         {
+@@ -242,6 +256,7 @@ namespace DeviceHub.Client.ViewModels
+ 
+         private void ClearCharts()
+         {
++            _lastPointTime = DateTime.MinValue;
+             PressureValues.Clear();
+             SpeedValues.Clear();
+             Temperature = 0;
+@@ -259,13 +274,42 @@ namespace DeviceHub.Client.ViewModels
+             if (SelectedDevice == null)
+             {
+                 IsConnected = false;
++                MonitorHint = "没有可显示的设备，先到设备管理里新增一台";
+                 return;
+             }
+-           
+-            var data = _realtimeService.GetLatest(SelectedDevice.Id);
++
+             IsConnected = _realtimeService.IsConnected;
+ 
+-            if (data == null) return;
++            // 没勾“启用监控”的设备不会被轮询，界面上得说清楚，不然就是一片 0
++            if (!SelectedDevice.EnableMonitoring)
++            {
++                MonitorHint = "该设备未启用监控：编辑它，勾选「启用监控」并填写从站号";
++                return;
++            }
++
++            if (SelectedDevice.ModbusSlaveId == null)
++            {
++                MonitorHint = "该设备没填从站号，采集服务会跳过它";
++                return;
++            }
++
++            if (!IsConnected)
++            {
++                MonitorHint = "未连接到采集服务：确认仿真器或真实设备已启动，127.0.0.1:502 可通";
++                return;
++            }
++
++            var data = _realtimeService.GetLatest(SelectedDevice.Id);
++            if (data == null)
++            {
++                MonitorHint = "已连接，等待首次采集…";
++                return;
++            }
++
++            // 采集没更新时不重复加点
++            if (data.Timestamp == _lastPointTime) return;
++            _lastPointTime = data.Timestamp;
++            MonitorHint = string.Empty;
+ 
+             Temperature = data.Temperature;
+             CurrentPressure = data.Pressure;
+diff --git a/src/DeviceHub.Client/Views/DeviceEditView.xaml b/src/DeviceHub.Client/Views/DeviceEditView.xaml
+index 8b415f5..18b453a 100644
+--- a/src/DeviceHub.Client/Views/DeviceEditView.xaml
++++ b/src/DeviceHub.Client/Views/DeviceEditView.xaml
+@@ -12,7 +12,7 @@
+         Title="DeviceEditView"
+         IsDialog="True"
+         Width="400"
+-        Height="500">
++        Height="640">
+     <Grid Margin="20">
+         <Grid.RowDefinitions>
+             <RowDefinition Height="auto"/>
+@@ -27,6 +27,10 @@
+                 <ColumnDefinition Width="*"/>
+             </Grid.ColumnDefinitions>
+             <Grid.RowDefinitions>
++                <RowDefinition Height="Auto"/>
++                <RowDefinition Height="Auto"/>
++                <RowDefinition Height="Auto"/>
++                <RowDefinition Height="Auto"/>
+                 <RowDefinition Height="Auto"/>
+                 <RowDefinition Height="Auto"/>
+                 <RowDefinition Height="Auto"/>
+@@ -59,14 +63,35 @@
+                       DisplayMemberPath="Name"
+                       Height="30" Margin="0,0,0,15"/>
+ 
+-            <TextBlock Grid.Row="4" Grid.Column="0" Text="备注" VerticalAlignment="Top" Margin="0,5,10,15"/>
+-            <TextBox Grid.Row="4" Grid.Column="1"
++            <TextBlock Grid.Row="4" Grid.Column="0" Text="启用监控" VerticalAlignment="Center" Margin="0,0,10,15"/>
++            <CheckBox Grid.Row="4" Grid.Column="1"
++                      Content="参与轮询采集"
++                      IsChecked="{Binding EnableMonitoring}"
++                      VerticalAlignment="Center" Margin="0,0,0,15"/>
++
++            <TextBlock Grid.Row="5" Grid.Column="0" Text="从站号" VerticalAlignment="Center" Margin="0,0,10,15"/>
++            <TextBox Grid.Row="5" Grid.Column="1"
++                     Text="{Binding SlaveIdText, UpdateSourceTrigger=PropertyChanged}"
++                     Height="30" VerticalContentAlignment="Center" Margin="0,0,0,15"/>
++
++            <TextBlock Grid.Row="6" Grid.Column="0" Text="起始地址" VerticalAlignment="Center" Margin="0,0,10,15"/>
++            <TextBox Grid.Row="6" Grid.Column="1"
++                     Text="{Binding StartAddressText, UpdateSourceTrigger=PropertyChanged}"
++                     Height="30" VerticalContentAlignment="Center" Margin="0,0,0,15"/>
++
++            <TextBlock Grid.Row="7" Grid.Column="0" Text="寄存器数量" VerticalAlignment="Center" Margin="0,0,10,15"/>
++            <TextBox Grid.Row="7" Grid.Column="1"
++                     Text="{Binding RegisterCountText, UpdateSourceTrigger=PropertyChanged}"
++                     Height="30" VerticalContentAlignment="Center" Margin="0,0,0,15"/>
++
++            <TextBlock Grid.Row="8" Grid.Column="0" Text="备注" VerticalAlignment="Top" Margin="0,5,10,15"/>
++            <TextBox Grid.Row="8" Grid.Column="1"
+                      Text="{Binding Remark, UpdateSourceTrigger=PropertyChanged}"
+                      AcceptsReturn="True" TextWrapping="Wrap"
+                      VerticalAlignment="Top"
+                      VerticalContentAlignment="Top" Padding="9"
+                      Height="150" VerticalScrollBarVisibility="Auto" Margin="0,0,0,15"/>
+-            <TextBlock Grid.Row="5" Grid.ColumnSpan="2"
++            <TextBlock Grid.Row="9" Grid.ColumnSpan="2"
+                        VerticalAlignment="Center"
+                        Text="{Binding ErrorMessage}"
+                        Foreground="Red" TextWrapping="Wrap"/>
+diff --git a/src/DeviceHub.Client/Views/RealtimeMonitorView.xaml b/src/DeviceHub.Client/Views/RealtimeMonitorView.xaml
+index 971aa82..46cba8e 100644
+--- a/src/DeviceHub.Client/Views/RealtimeMonitorView.xaml
++++ b/src/DeviceHub.Client/Views/RealtimeMonitorView.xaml
+@@ -215,6 +215,15 @@
+                         Text="{Binding ConnectionText}" />
+                 </StackPanel>
+ 
++                <TextBlock
++                    Grid.Column="1"
++                    Margin="20,0,0,0"
++                    VerticalAlignment="Center"
++                    FontSize="12"
++                    Foreground="#E67E22"
++                    TextTrimming="CharacterEllipsis"
++                    Text="{Binding MonitorHint}" />
++
+                 <TextBlock
+                     Grid.Column="2"
+                     VerticalAlignment="Center"

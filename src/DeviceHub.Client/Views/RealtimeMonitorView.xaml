@@ -216,6 +216,15 @@
                 </StackPanel>
 
                 <TextBlock
+                    Grid.Column="1"
+                    Margin="20,0,0,0"
+                    VerticalAlignment="Center"
+                    FontSize="12"
+                    Foreground="#E67E22"
+                    TextTrimming="CharacterEllipsis"
+                    Text="{Binding MonitorHint}" />
+
+                <TextBlock
                     Grid.Column="2"
                     VerticalAlignment="Center"
                     FontSize="12"

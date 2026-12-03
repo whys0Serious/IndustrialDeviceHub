@@ -60,6 +60,30 @@ namespace DeviceHub.Client.ViewModels
         [ObservableProperty]
         private string? _remark;
 
+        /// <summary>
+        /// 是否参与轮询采集
+        /// </summary>
+        [ObservableProperty]
+        private bool _enableMonitoring;
+
+        /// <summary>
+        /// Modbus 从站号（1-247）
+        /// </summary>
+        [ObservableProperty]
+        private string _slaveIdText = string.Empty;
+
+        /// <summary>
+        /// 起始寄存器地址
+        /// </summary>
+        [ObservableProperty]
+        private string _startAddressText = "0";
+
+        /// <summary>
+        /// 读取的寄存器数量
+        /// </summary>
+        [ObservableProperty]
+        private string _registerCountText = "10";
+
         public IReadOnlyList<DeviceStatusModel> StatusOptions { get; }
 
         public ObservableCollection<DeviceCategoryDto> CategoryOptions { get; } = new();
@@ -100,6 +124,7 @@ namespace DeviceHub.Client.ViewModels
         private async Task SaveAsync()
         {
             if (!Validate()) return;
+            if (!TryReadMonitoring(out var slaveId, out var startAddress, out var registerCount)) return;
 
             IsSaving = true;
             ErrorMessage = null;
@@ -114,7 +139,11 @@ namespace DeviceHub.Client.ViewModels
                         Code = Code.Trim(),
                         Status = SelectedStatus!.Value,
                         CategoryId = SelectedCategory!.Id,
-                        Remark = Remark?.Trim()
+                        Remark = Remark?.Trim(),
+                        EnableMonitoring = EnableMonitoring,
+                        ModbusSlaveId = slaveId,
+                        ModbusStartAddress = startAddress,
+                        ModbusRegisterCount = registerCount
                     };
                     await _deviceService.UpdateAsync(_editingId.Value, request);
                 }
@@ -126,7 +155,11 @@ namespace DeviceHub.Client.ViewModels
                         Code = Code.Trim(),
                         Status = SelectedStatus!.Value,
                         CategoryId = SelectedCategory!.Id,
-                        Remark = Remark?.Trim()
+                        Remark = Remark?.Trim(),
+                        EnableMonitoring = EnableMonitoring,
+                        ModbusSlaveId = slaveId,
+                        ModbusStartAddress = startAddress,
+                        ModbusRegisterCount = registerCount
                     };
                     await _deviceService.CreateAsync(request);
                 }
@@ -183,6 +216,10 @@ namespace DeviceHub.Client.ViewModels
                 SelectedStatus = StatusOptions.FirstOrDefault(o => o.Value == device.Status);
                 SelectedCategory = CategoryOptions.FirstOrDefault(c => c.Id == device.CategoryId);
                 Remark = device.Remark;
+                EnableMonitoring = device.EnableMonitoring;
+                SlaveIdText = device.ModbusSlaveId?.ToString() ?? string.Empty;
+                StartAddressText = (device.ModbusStartAddress ?? 0).ToString();
+                RegisterCountText = (device.ModbusRegisterCount ?? 10).ToString();
             }
             catch (Exception ex)
             {
@@ -200,6 +237,41 @@ namespace DeviceHub.Client.ViewModels
             if (SelectedStatus == null) { ErrorMessage = "请选择设备状态"; return false; }
             if (SelectedCategory == null) { ErrorMessage = "请选择设备分类"; return false; }
             if (Remark?.Length > 200){ ErrorMessage = $"备注不能超过 200 字符（当前 {Remark.Length} 字符）"; return false; }
+            return true;
+        }
+
+        /// <summary>
+        /// 解析 Modbus 参数：启用监控时从站号与寄存器数量必填
+        /// </summary>
+        private bool TryReadMonitoring(out byte? slaveId, out ushort? startAddress, out ushort? registerCount)
+        {
+            slaveId = null;
+            startAddress = null;
+            registerCount = null;
+
+            if (!EnableMonitoring) return true;
+
+            if (!byte.TryParse((SlaveIdText ?? string.Empty).Trim(), out var slave) || slave == 0 || slave > 247)
+            {
+                ErrorMessage = "启用监控时，从站号必须是 1-247 之间的整数";
+                return false;
+            }
+
+            if (!ushort.TryParse((StartAddressText ?? string.Empty).Trim(), out var start))
+            {
+                ErrorMessage = "起始寄存器地址必须是 0-65535 之间的整数";
+                return false;
+            }
+
+            if (!ushort.TryParse((RegisterCountText ?? string.Empty).Trim(), out var count) || count < 3 || count > 125)
+            {
+                ErrorMessage = "寄存器数量必须在 3-125 之间（至少 3 个：温度、压力、转速）";
+                return false;
+            }
+
+            slaveId = slave;
+            startAddress = start;
+            registerCount = count;
             return true;
         }
     }
